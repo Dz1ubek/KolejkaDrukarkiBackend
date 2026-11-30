@@ -135,6 +135,17 @@ On application startup, the system checks whether any admin account exists in th
 | `PATCH` | `/api/v1/admin/prints/{print_id}` | Update status (`ready_to_print`, `printing`, `completed`), payment status, notes, or correct `final_price` |
 | `DELETE` | `/api/v1/admin/prints/{print_id}` | Delete print job from queue and remove stored file from disk |
 
+### 3. Admin Print Failure Logging (`/api/v1/admin/print-errors`)
+
+*Requires Administrator token (`Authorization: Bearer <token>`).*
+
+Internal operator incident logs for physical print failures (e.g. `FILAMENT_RUNOUT`, `BED_ADHESION`, `NOZZLE_CLOG`, `OTHER`). These reports are strictly internal to lab administrators and do not overwrite the customer's order status.
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/print-errors` | Log an internal print failure incident for a job |
+| `GET` | `/api/v1/admin/print-errors` | List all logged print failures (filterable by `job_id`) |
+
 ---
 
 ## 💰 Automated Pricing Formula

@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     auth,
     health,
     items,
+    print_errors,
     prints,
     users,
 )
@@ -18,3 +19,4 @@ api_router.include_router(items.router)
 api_router.include_router(admin.router)
 api_router.include_router(prints.router)
 api_router.include_router(admin_prints.router)
+api_router.include_router(print_errors.router)

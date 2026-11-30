@@ -282,20 +282,21 @@ def test_seed_first_admin(print_test_setup):
         assert admin_count_before == admin_count_after
 
 
-def test_report_print_error_marks_job_failed_and_lists_errors(print_test_setup):
+def test_admin_can_log_print_error_without_exposing_failed_status_to_user(print_test_setup):
     client = print_test_setup["client"]
     user_headers = print_test_setup["user1_headers"]
-    other_user_headers = print_test_setup["user2_headers"]
+    admin_headers = print_test_setup["admin_headers"]
 
     files = {"file": ("part.stl", io.BytesIO(b"data"), "application/octet-stream")}
-    data = {"title": "Failed Part", "estimated_weight_g": "20", "estimated_time_hours": "1"}
+    data = {"title": "Test Part", "estimated_weight_g": "20", "estimated_time_hours": "1"}
     job_response = client.post("/api/v1/prints", headers=user_headers, data=data, files=files)
     assert job_response.status_code == 201
     job_id = job_response.json()["id"]
 
+    # Admin logs a print incident
     error_response = client.post(
-        "/api/v1/print-errors",
-        headers=user_headers,
+        "/api/v1/admin/print-errors",
+        headers=admin_headers,
         json={
             "job_id": job_id,
             "error_type": "FILAMENT_RUNOUT",
@@ -305,24 +306,24 @@ def test_report_print_error_marks_job_failed_and_lists_errors(print_test_setup):
     assert error_response.status_code == 201
     error = error_response.json()
     assert error["job_id"] == job_id
-    assert error["reported_by_user_id"] == print_test_setup["user1_id"]
+    assert error["reported_by_user_id"] == print_test_setup["admin_id"]
     assert error["error_type"] == "FILAMENT_RUNOUT"
     assert error["created_at"]
 
+    # End user still sees a valid customer-facing status (not broken/exposed "FAILED")
     job_after_error = client.get(f"/api/v1/prints/{job_id}", headers=user_headers)
     assert job_after_error.status_code == 200
-    assert job_after_error.json()["status"] == "FAILED"
+    assert job_after_error.json()["status"] == "pending_review"
 
-    own_errors = client.get("/api/v1/print-errors", headers=user_headers)
-    assert own_errors.status_code == 200
-    assert [item["id"] for item in own_errors.json()] == [error["id"]]
-    assert client.get("/api/v1/print-errors", headers=other_user_headers).json() == []
+    # Admin can list all internal incident logs
+    admin_errors = client.get("/api/v1/admin/print-errors", headers=admin_headers)
+    assert admin_errors.status_code == 200
+    assert any(item["id"] == error["id"] for item in admin_errors.json())
 
 
-def test_print_error_validation_permissions_and_job_filter(print_test_setup):
+def test_print_error_endpoints_restricted_to_admin(print_test_setup):
     client = print_test_setup["client"]
     user_headers = print_test_setup["user1_headers"]
-    other_user_headers = print_test_setup["user2_headers"]
     admin_headers = print_test_setup["admin_headers"]
 
     files = {"file": ("part.stl", io.BytesIO(b"data"), "application/octet-stream")}
@@ -335,22 +336,33 @@ def test_print_error_validation_permissions_and_job_filter(print_test_setup):
         "error_type": "OTHER",
         "description": "Unexpected print failure",
     }
-    assert client.post("/api/v1/print-errors", json=payload).status_code == 401
-    assert client.post("/api/v1/print-errors", headers=other_user_headers, json=payload).status_code == 403
+
+    # Unauthorized if no token
+    assert client.post("/api/v1/admin/print-errors", json=payload).status_code == 401
+    assert client.get("/api/v1/admin/print-errors").status_code == 401
+
+    # Forbidden for regular users
+    assert client.post("/api/v1/admin/print-errors", headers=user_headers, json=payload).status_code == 403
+    assert client.get("/api/v1/admin/print-errors", headers=user_headers).status_code == 403
+
+    # Non-existent job
     assert client.post(
-        "/api/v1/print-errors",
-        headers=user_headers,
+        "/api/v1/admin/print-errors",
+        headers=admin_headers,
         json={**payload, "job_id": 99999},
     ).status_code == 404
+
+    # Invalid error type
     assert client.post(
-        "/api/v1/print-errors",
-        headers=user_headers,
+        "/api/v1/admin/print-errors",
+        headers=admin_headers,
         json={**payload, "error_type": "INVALID"},
     ).status_code == 422
 
-    assert client.post("/api/v1/print-errors", headers=admin_headers, json=payload).status_code == 201
+    # Admin can successfully log and filter by job_id
+    assert client.post("/api/v1/admin/print-errors", headers=admin_headers, json=payload).status_code == 201
     filtered_errors = client.get(
-        f"/api/v1/print-errors?job_id={job_id}",
+        f"/api/v1/admin/print-errors?job_id={job_id}",
         headers=admin_headers,
     )
     assert filtered_errors.status_code == 200
