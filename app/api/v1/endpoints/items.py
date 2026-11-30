@@ -1,70 +1,82 @@
-from datetime import datetime, timezone
 from typing import List
-from fastapi import APIRouter, HTTPException, status
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.db.session import get_db
+from app.models.item import Item
+from app.models.user import User
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
 
 router = APIRouter(prefix="/items", tags=["Items"])
 
-# Simple in-memory storage for demonstration purposes
-_ITEMS_DB: List[dict] = [
-    {
-        "id": 1,
-        "title": "Sample 3D Print Job",
-        "description": "Benchy 3D calibration print",
-        "is_completed": False,
-        "created_at": datetime.now(timezone.utc),
-    }
-]
-_NEXT_ID = 2
-
 
 @router.get("", response_model=List[ItemResponse], summary="List all items")
-def list_items():
+def list_items(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Retrieve all items."""
-    return _ITEMS_DB
+    return db.query(Item).order_by(Item.id).all()
 
 
 @router.get("/{item_id}", response_model=ItemResponse, summary="Get item by ID")
-def get_item(item_id: int):
+def get_item(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Retrieve a single item by its ID."""
-    for item in _ITEMS_DB:
-        if item["id"] == item_id:
-            return item
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    return item
 
 
 @router.post("", response_model=ItemResponse, status_code=status.HTTP_201_CREATED, summary="Create a new item")
-def create_item(payload: ItemCreate):
+def create_item(
+    payload: ItemCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Create a new item."""
-    global _NEXT_ID
-    new_item = {
-        "id": _NEXT_ID,
-        "title": payload.title,
-        "description": payload.description,
-        "is_completed": payload.is_completed,
-        "created_at": datetime.now(timezone.utc),
-    }
-    _NEXT_ID += 1
-    _ITEMS_DB.append(new_item)
-    return new_item
+    item = Item(**payload.model_dump())
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
 
 
-@router.put("/{item_id}", response_model=ItemResponse, summary="Update an item")
-def update_item(item_id: int, payload: ItemUpdate):
+@router.patch("/{item_id}", response_model=ItemResponse, summary="Update an item")
+@router.put("/{item_id}", response_model=ItemResponse, deprecated=True)
+def update_item(
+    item_id: int,
+    payload: ItemUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Update fields of an existing item."""
-    for item in _ITEMS_DB:
-        if item["id"] == item_id:
-            update_data = payload.model_dump(exclude_unset=True)
-            item.update(update_data)
-            return item
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, field, value)
+    db.commit()
+    db.refresh(item)
+    return item
 
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete an item")
-def delete_item(item_id: int):
+def delete_item(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Delete an item by its ID."""
-    for index, item in enumerate(_ITEMS_DB):
-        if item["id"] == item_id:
-            _ITEMS_DB.pop(index)
-            return
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    item = db.query(Item).filter(Item.id == item_id).first()
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    db.delete(item)
+    db.commit()

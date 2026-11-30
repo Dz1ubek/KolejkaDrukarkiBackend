@@ -105,3 +105,53 @@ def test_registration_login_and_current_user(client):
 
 def test_current_user_endpoint_requires_authentication(client):
     assert client.get("/api/v1/users/me").status_code == 401
+
+
+def test_items_crud_requires_authentication_and_persists_data(client):
+    assert client.get("/api/v1/items").status_code == 401
+
+    register(client, "items@example.com", "items_user")
+    token = login(client, "items_user")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    created = client.post(
+        "/api/v1/items",
+        headers=headers,
+        json={
+            "title": "Test 3D Print",
+            "description": "Filament test cube",
+            "is_completed": False,
+        },
+    )
+    assert created.status_code == 201
+    item = created.json()
+    item_id = item["id"]
+    assert item["title"] == "Test 3D Print"
+
+    listed = client.get("/api/v1/items", headers=headers)
+    assert listed.status_code == 200
+    assert any(entry["id"] == item_id for entry in listed.json())
+
+    retrieved = client.get(f"/api/v1/items/{item_id}", headers=headers)
+    assert retrieved.status_code == 200
+    assert retrieved.json()["id"] == item_id
+
+    updated = client.patch(
+        f"/api/v1/items/{item_id}",
+        headers=headers,
+        json={"is_completed": True, "description": None},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["is_completed"] is True
+    assert updated.json()["description"] is None
+
+    invalid_update = client.patch(
+        f"/api/v1/items/{item_id}",
+        headers=headers,
+        json={"title": None},
+    )
+    assert invalid_update.status_code == 422
+
+    deleted = client.delete(f"/api/v1/items/{item_id}", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get(f"/api/v1/items/{item_id}", headers=headers).status_code == 404
