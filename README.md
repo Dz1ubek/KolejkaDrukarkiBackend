@@ -112,6 +112,19 @@ On application startup, the system checks whether any admin account exists in th
 
 ---
 
+## 🔐 User Authentication & Password Management
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/register` | Register a new user (`email`, `username`, `password`) |
+| `POST` | `/api/v1/auth/login` | Login via OAuth2 password form to receive a JWT access token |
+| `POST` | `/api/v1/auth/forgot-password` | Request a password reset token (returns token in `DEBUG` mode for testing) |
+| `POST` | `/api/v1/auth/reset-password` | Reset password using a valid reset token |
+| `GET` | `/api/v1/users/me` | Retrieve profile of the currently authenticated user |
+| `PUT` | `/api/v1/users/me/password` | Change password for the currently logged-in user (verifies existing password) |
+
+---
+
 ## 🖨️ 3D Print Queue & Orders
 
 ### 1. User Print Order Endpoints (`/api/v1/prints`)

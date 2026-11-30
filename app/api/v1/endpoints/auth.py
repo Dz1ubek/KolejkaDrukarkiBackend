@@ -4,10 +4,22 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token, get_password_hash, verify_password
+from app.core.config import settings
+from app.core.security import (
+    create_access_token,
+    create_password_reset_token,
+    get_password_hash,
+    verify_password,
+    verify_password_reset_token,
+)
 from app.db.session import get_db
 from app.models.user import User, UserRole
-from app.schemas.auth import UserRegistration
+from app.schemas.auth import (
+    ForgotPasswordRequest,
+    PasswordResetResponse,
+    ResetPasswordRequest,
+    UserRegistration,
+)
 from app.schemas.user import Token, UserResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -77,3 +89,63 @@ def login(
         )
 
     return Token(access_token=create_access_token(subject=user.id))
+
+
+@router.post(
+    "/forgot-password",
+    response_model=PasswordResetResponse,
+    summary="Request a password reset token",
+)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+) -> PasswordResetResponse:
+    """Request a password reset link/token.
+
+    For security against enumeration, this returns a generic success message.
+    In development/debug mode, the token is also returned in the response for direct testing.
+    """
+    email = str(payload.email).lower()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+
+    reset_token = None
+    if user is not None and user.is_active:
+        reset_token = create_password_reset_token(email=user.email)
+
+    # In development mode, expose the token so developers can test without configuring an SMTP mail server
+    return PasswordResetResponse(
+        message="If this email is registered, a password reset token has been generated.",
+        reset_token=reset_token if settings.DEBUG else None,
+    )
+
+
+@router.post(
+    "/reset-password",
+    response_model=PasswordResetResponse,
+    summary="Reset password using a token",
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> PasswordResetResponse:
+    """Submit a new password along with a valid reset token."""
+    email = verify_password_reset_token(payload.token)
+    if email is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token",
+        )
+
+    user = db.query(User).filter(func.lower(User.email) == email.lower()).first()
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User account not found or inactive",
+        )
+
+    user.hashed_password = get_password_hash(payload.new_password)
+    db.commit()
+
+    return PasswordResetResponse(
+        message="Password has been reset successfully. You can now log in with your new password."
+    )

@@ -1,4 +1,10 @@
-from app.schemas.auth import UserRegistration
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    PasswordResetResponse,
+    ResetPasswordRequest,
+    UserRegistration,
+)
 from app.schemas.item import ItemBase, ItemCreate, ItemResponse, ItemUpdate
 from app.schemas.print_error import PrintErrorCreate, PrintErrorResponse
 from app.schemas.print_job import (
@@ -27,6 +33,10 @@ __all__ = [
     "ItemUpdate",
     "ItemResponse",
     "UserRegistration",
+    "ForgotPasswordRequest",
+    "ResetPasswordRequest",
+    "ChangePasswordRequest",
+    "PasswordResetResponse",
     "UserBase",
     "UserCreate",
     "UserUpdate",
