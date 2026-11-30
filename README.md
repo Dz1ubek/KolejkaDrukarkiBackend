@@ -21,7 +21,9 @@ KolejkaDrukarkiBackend/
 │   │   └── session.py              # SQLite engine, SessionLocal, get_db, init_db, first admin seed
 │   ├── models/
 │   │   ├── __init__.py
+│   │   ├── item.py                # SQLAlchemy Item model
 │   │   ├── print_job.py            # SQLAlchemy 2.0 PrintJob model, PrintStatus, PaymentStatus
+│   │   ├── printer.py              # SQLAlchemy 2.0 Printer model
 │   │   └── user.py                 # SQLAlchemy 2.0 User model & UserRole enum
 │   ├── schemas/
 │   │   ├── __init__.py
@@ -41,7 +43,7 @@ KolejkaDrukarkiBackend/
 │               ├── admin_prints.py # Admin print queue endpoints (/api/v1/admin/prints)
 │               ├── auth.py         # Registration and login (/api/v1/auth)
 │               ├── health.py       # Health check endpoint (/api/v1/health)
-│               ├── items.py        # Example CRUD endpoints (/api/v1/items)
+│               ├── items.py        # SQLite CRUD endpoints (/api/v1/items)
 │               ├── prints.py       # User print order & file upload endpoints (/api/v1/prints)
 │               └── users.py        # Authenticated user endpoints (/api/v1/users)
 ├── tests/

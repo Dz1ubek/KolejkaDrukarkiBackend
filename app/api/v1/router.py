@@ -7,6 +7,7 @@ from app.api.v1.endpoints import (
     items,
     print_errors,
     prints,
+    printers,
     users,
 )
 
@@ -16,6 +17,7 @@ api_router.include_router(health.router, tags=["Health"])
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
 api_router.include_router(items.router)
+api_router.include_router(printers.router)
 api_router.include_router(admin.router)
 api_router.include_router(prints.router)
 api_router.include_router(admin_prints.router)

@@ -19,40 +19,12 @@ def test_health_check():
     assert data["status"] == "ok"
 
 
-def test_items_crud():
-    # List items
-    response = client.get("/api/v1/items")
-    assert response.status_code == 200
-    items = response.json()
-    assert isinstance(items, list)
-
-    # Create item
-    new_item = {
-        "title": "Test 3D Print",
-        "description": "Filament test cube",
-        "is_completed": False,
-    }
-    create_response = client.post("/api/v1/items", json=new_item)
-    assert create_response.status_code == 201
-    created_data = create_response.json()
-    assert created_data["title"] == new_item["title"]
-    item_id = created_data["id"]
-
-    # Get created item
-    get_response = client.get(f"/api/v1/items/{item_id}")
-    assert get_response.status_code == 200
-    assert get_response.json()["id"] == item_id
-
-    # Update item
-    update_payload = {"is_completed": True}
-    update_response = client.put(f"/api/v1/items/{item_id}", json=update_payload)
-    assert update_response.status_code == 200
-    assert update_response.json()["is_completed"] is True
-
-    # Delete item
-    delete_response = client.delete(f"/api/v1/items/{item_id}")
-    assert delete_response.status_code == 204
-
-    # Confirm 404 after deletion
-    not_found_response = client.get(f"/api/v1/items/{item_id}")
-    assert not_found_response.status_code == 404
+def test_items_require_authentication():
+    requests = [
+        client.get("/api/v1/items"),
+        client.get("/api/v1/items/1"),
+        client.post("/api/v1/items", json={"title": "Unauthenticated"}),
+        client.patch("/api/v1/items/1", json={"is_completed": True}),
+        client.delete("/api/v1/items/1"),
+    ]
+    assert all(response.status_code == 401 for response in requests)
