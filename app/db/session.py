@@ -1,7 +1,9 @@
 import os
 from typing import Generator, Optional
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
 from app.core.config import settings
 
 # SQLite requires check_same_thread=False for FastAPI concurrency

@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
 from app.core.security import create_access_token, get_password_hash
 from app.db.session import Base, get_db
 from app.main import app

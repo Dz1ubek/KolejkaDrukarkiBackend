@@ -1,7 +1,7 @@
 import os
-import shutil
 import uuid
 from typing import Optional
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -14,6 +14,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.pricing import calculate_estimated_price

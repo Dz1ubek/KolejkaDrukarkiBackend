@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 from enum import Enum
+
 from sqlalchemy import Boolean, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.session import Base
 
 

@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+
 from app.api.v1.endpoints import (
     admin,
     admin_prints,
@@ -6,8 +7,8 @@ from app.api.v1.endpoints import (
     health,
     items,
     print_errors,
-    prints,
     printers,
+    prints,
     users,
 )
 
