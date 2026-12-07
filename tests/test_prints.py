@@ -1,15 +1,16 @@
 import io
 import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
 from app.core.pricing import calculate_estimated_price
 from app.core.security import create_access_token, get_password_hash
 from app.db.session import Base, get_db, seed_first_admin
 from app.main import app
-from app.models.print_job import PaymentStatus, PrintJob, PrintStatus
 from app.models.user import User, UserRole
 
 
@@ -368,3 +369,171 @@ def test_print_error_endpoints_restricted_to_admin(print_test_setup):
     assert filtered_errors.status_code == 200
     assert len(filtered_errors.json()) == 1
     assert filtered_errors.json()[0]["job_id"] == job_id
+
+
+def test_upload_rejects_empty_and_oversized_files(print_test_setup, monkeypatch):
+    client = print_test_setup["client"]
+    headers = print_test_setup["user1_headers"]
+
+    # 0-byte file
+    empty_res = client.post(
+        "/api/v1/prints",
+        headers=headers,
+        data={"title": "Empty", "estimated_weight_g": "10", "estimated_time_hours": "1"},
+        files={"file": ("empty.stl", io.BytesIO(b""), "application/octet-stream")},
+    )
+    assert empty_res.status_code == 400
+    assert "empty" in empty_res.json()["detail"].lower()
+
+    # Oversized file (> MAX_FILE_SIZE_BYTES)
+    monkeypatch.setattr("app.core.config.settings.MAX_FILE_SIZE_BYTES", 10)
+    big_res = client.post(
+        "/api/v1/prints",
+        headers=headers,
+        data={"title": "Too Big", "estimated_weight_g": "10", "estimated_time_hours": "1"},
+        files={"file": ("big.stl", io.BytesIO(b"0123456789ABCDEF"), "application/octet-stream")},
+    )
+    assert big_res.status_code == 413
+
+
+def test_cancel_print_job_permissions_and_status_rules(print_test_setup):
+    client = print_test_setup["client"]
+    user1_headers = print_test_setup["user1_headers"]
+    user2_headers = print_test_setup["user2_headers"]
+    admin_headers = print_test_setup["admin_headers"]
+
+    files = {"file": ("part.stl", io.BytesIO(b"solid part\nendsolid"), "application/octet-stream")}
+    data = {"title": "Lock Test", "estimated_weight_g": "15", "estimated_time_hours": "1"}
+    job_id = client.post("/api/v1/prints", headers=user1_headers, data=data, files=files).json()["id"]
+
+    # Another user cannot cancel
+    assert client.delete(f"/api/v1/prints/{job_id}", headers=user2_headers).status_code == 403
+
+    # Admin moves job to ready_to_print
+    client.patch(
+        f"/api/v1/admin/prints/{job_id}",
+        headers=admin_headers,
+        json={"status": "ready_to_print"},
+    )
+
+    # Owner cannot cancel once approved
+    bad_cancel = client.delete(f"/api/v1/prints/{job_id}", headers=user1_headers)
+    assert bad_cancel.status_code == 400
+
+    # Admin can still cancel it
+    admin_cancel = client.delete(f"/api/v1/prints/{job_id}", headers=admin_headers)
+    assert admin_cancel.status_code == 200
+    assert admin_cancel.json()["status"] == "cancelled"
+
+
+def test_admin_queue_filters_user_summary_printer_assignment_and_admin_notes(print_test_setup):
+    client = print_test_setup["client"]
+    user1_headers = print_test_setup["user1_headers"]
+    user2_headers = print_test_setup["user2_headers"]
+    admin_headers = print_test_setup["admin_headers"]
+
+    # Create a printer as admin
+    printer_res = client.post(
+        "/api/v1/printers",
+        headers=admin_headers,
+        json={"name": "Bambu P1S", "model": "P1S"},
+    )
+    assert printer_res.status_code == 201
+    printer_id = printer_res.json()["id"]
+
+    # Create two jobs by different users
+    job1_res = client.post(
+        "/api/v1/prints",
+        headers=user1_headers,
+        data={
+            "title": "Alpha Bracket",
+            "notes": "Customer instruction",
+            "estimated_weight_g": "10",
+            "estimated_time_hours": "1",
+        },
+        files={"file": ("alpha.stl", io.BytesIO(b"alpha"), "application/octet-stream")},
+    )
+    assert job1_res.status_code == 201
+    job1_id = job1_res.json()["id"]
+
+    job2_res = client.post(
+        "/api/v1/prints",
+        headers=user2_headers,
+        data={"title": "Beta Gear", "estimated_weight_g": "20", "estimated_time_hours": "2"},
+        files={"file": ("beta.stl", io.BytesIO(b"beta"), "application/octet-stream")},
+    )
+    assert job2_res.status_code == 201
+
+    # Admin assigns printer and sets admin_notes without overwriting customer notes
+    patch_res = client.patch(
+        f"/api/v1/admin/prints/{job1_id}",
+        headers=admin_headers,
+        json={
+            "status": "printing",
+            "payment_status": "paid",
+            "admin_notes": "Assigned to Bambu P1S",
+            "printer_id": printer_id,
+        },
+    )
+    assert patch_res.status_code == 200
+    updated = patch_res.json()
+    assert updated["notes"] == "Customer instruction"
+    assert updated["admin_notes"] == "Assigned to Bambu P1S"
+    assert updated["printer_id"] == printer_id
+
+    # Invalid printer_id returns 404
+    bad_printer = client.patch(
+        f"/api/v1/admin/prints/{job1_id}",
+        headers=admin_headers,
+        json={"printer_id": 99999},
+    )
+    assert bad_printer.status_code == 404
+
+    # Queue includes nested user summary and filters work
+    filtered = client.get(
+        "/api/v1/admin/prints/queue?status=printing&payment_status=paid&search=Alpha",
+        headers=admin_headers,
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["total"] == 1
+    item = filtered.json()["items"][0]
+    assert item["id"] == job1_id
+    assert item["user"]["username"] == "user1"
+    assert item["user"]["email"] == "user1@test.com"
+
+
+def test_download_missing_file_returns_404_and_delete_job_cascades_errors(print_test_setup):
+    client = print_test_setup["client"]
+    user1_headers = print_test_setup["user1_headers"]
+    admin_headers = print_test_setup["admin_headers"]
+
+    job_res = client.post(
+        "/api/v1/prints",
+        headers=user1_headers,
+        data={"title": "Missing File", "estimated_weight_g": "10", "estimated_time_hours": "1"},
+        files={"file": ("gone.stl", io.BytesIO(b"content"), "application/octet-stream")},
+    )
+    job_id = job_res.json()["id"]
+
+    # Log an error on the job
+    err_res = client.post(
+        "/api/v1/admin/print-errors",
+        headers=admin_headers,
+        json={"job_id": job_id, "error_type": "NOZZLE_CLOG", "description": "Clogged"},
+    )
+    assert err_res.status_code == 201
+
+    # Remove physical file from disk and verify 404 on download
+    for fname in os.listdir(print_test_setup["upload_dir"]):
+        os.remove(os.path.join(print_test_setup["upload_dir"], fname))
+    assert client.get(f"/api/v1/prints/{job_id}/file", headers=user1_headers).status_code == 404
+
+    # Admin can still delete the job even with PrintError rows attached
+    assert client.delete(f"/api/v1/admin/prints/{job_id}", headers=admin_headers).status_code == 204
+
+
+def test_seed_first_admin_creates_admin_on_empty_db(session_maker):
+    with session_maker() as db:
+        assert db.query(User).filter(User.role == UserRole.ADMIN.value).count() == 0
+        seed_first_admin(db)
+        assert db.query(User).filter(User.role == UserRole.ADMIN.value).count() == 1

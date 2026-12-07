@@ -1,11 +1,14 @@
 from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Optional
+
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
+
 from app.db.session import Base
 
 if TYPE_CHECKING:
+    from app.models.printer import Printer
     from app.models.user import User
 
 
@@ -31,6 +34,7 @@ class PrintJob(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     material: Mapped[str] = mapped_column(String(50), default="PLA", nullable=False)
 
     # File storage metadata
@@ -65,9 +69,24 @@ class PrintJob(Base):
     stripe_session_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     stripe_payment_intent_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
+    # Printer assignment (optional, assigned by admin)
+    printer_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("printers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    printer: Mapped[Optional["Printer"]] = relationship("Printer", backref="print_jobs")
+
     # User relationship
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
-    user: Mapped["User"] = relationship("User", backref="print_jobs")
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user: Mapped["User"] = relationship(
+        "User",
+        backref=backref("print_jobs", cascade="all, delete-orphan"),
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -1,11 +1,14 @@
 import os
 from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+
 from app.api.deps import get_current_active_admin
 from app.db.session import get_db
 from app.models.print_job import PaymentStatus, PrintJob, PrintStatus
+from app.models.printer import Printer
 from app.models.user import User
 from app.schemas.print_job import (
     PrintJobAdminUpdate,
@@ -36,7 +39,7 @@ def get_print_queue(
     current_admin: User = Depends(get_current_active_admin),
 ):
     """Retrieve all print jobs across all users with filtering, searching, and pagination."""
-    query = db.query(PrintJob).join(User, PrintJob.user_id == User.id)
+    query = db.query(PrintJob).options(joinedload(PrintJob.user)).join(User, PrintJob.user_id == User.id)
 
     if status_filter:
         query = query.filter(PrintJob.status == status_filter.value)
@@ -98,6 +101,19 @@ def update_print_job(
 
     if payload.notes is not None:
         job.notes = payload.notes
+
+    if payload.admin_notes is not None:
+        job.admin_notes = payload.admin_notes
+
+    if "printer_id" in payload.model_fields_set:
+        if payload.printer_id is not None:
+            printer = db.query(Printer).filter(Printer.id == payload.printer_id).first()
+            if not printer:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Printer not found",
+                )
+        job.printer_id = payload.printer_id
 
     db.commit()
     db.refresh(job)

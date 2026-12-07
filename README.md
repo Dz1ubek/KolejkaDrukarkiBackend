@@ -44,6 +44,8 @@ KolejkaDrukarkiBackend/
 │               ├── auth.py         # Registration and login (/api/v1/auth)
 │               ├── health.py       # Health check endpoint (/api/v1/health)
 │               ├── items.py        # SQLite CRUD endpoints (/api/v1/items)
+│               ├── print_errors.py # Admin print error logging (/api/v1/admin/print-errors)
+│               ├── printers.py     # Printer inventory & admin CRUD (/api/v1/printers)
 │               ├── prints.py       # User print order & file upload endpoints (/api/v1/prints)
 │               └── users.py        # Authenticated user endpoints (/api/v1/users)
 ├── tests/
@@ -160,6 +162,30 @@ Internal operator incident logs for physical print failures (e.g. `FILAMENT_RUNO
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/admin/print-errors` | Log an internal print failure incident for a job |
 | `GET` | `/api/v1/admin/print-errors` | List all logged print failures (filterable by `job_id`) |
+
+### 4. Printers (`/api/v1/printers`)
+
+Authenticated users can list/view printers; creating, updating, and deleting printers requires an Administrator token.
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/printers` | List all configured 3D printers |
+| `GET` | `/api/v1/printers/{printer_id}` | Get details of a specific printer |
+| `POST` | `/api/v1/printers` | Create a new printer *(Admin only)* |
+| `PATCH` | `/api/v1/printers/{printer_id}` | Update printer status, nozzle diameter, or notes *(Admin only)* |
+| `DELETE` | `/api/v1/printers/{printer_id}` | Delete a printer *(Admin only)* |
+
+### 5. Admin User Management (`/api/v1/admin/users`)
+
+*Requires Administrator token (`Authorization: Bearer <token>`).*
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/users` | List users with pagination and filters (`search`, `role`, `is_active`) |
+| `GET` | `/api/v1/admin/users/{user_id}` | Get user details by ID |
+| `PATCH` | `/api/v1/admin/users/{user_id}/role` | Promote or demote a user (`admin` / `user`) |
+| `PATCH` | `/api/v1/admin/users/{user_id}/status` | Activate or deactivate a user account |
+| `DELETE` | `/api/v1/admin/users/{user_id}` | Permanently delete a user account |
 
 ---
 

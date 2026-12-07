@@ -1,4 +1,5 @@
 from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -157,3 +158,13 @@ def test_change_password_while_logged_in(auth_test_setup):
         json={"current_password": "foo", "new_password": "bar"},
     )
     assert unauth_res.status_code == 401
+
+
+def test_forgot_password_hides_token_when_debug_is_false(auth_test_setup, monkeypatch):
+    client = auth_test_setup["client"]
+    email = auth_test_setup["user_email"]
+
+    monkeypatch.setattr("app.core.config.settings.DEBUG", False)
+    res = client.post("/api/v1/auth/forgot-password", json={"email": email})
+    assert res.status_code == 200
+    assert res.json()["reset_token"] is None

@@ -1,7 +1,10 @@
+import os
 from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+
 from app.api.deps import get_current_active_admin
 from app.db.session import get_db
 from app.models.user import User, UserRole
@@ -167,6 +170,13 @@ def delete_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with id {user_id} not found",
         )
+
+    for job in user.print_jobs:
+        if job.file_path and os.path.exists(job.file_path):
+            try:
+                os.remove(job.file_path)
+            except OSError:
+                pass
 
     db.delete(user)
     db.commit()

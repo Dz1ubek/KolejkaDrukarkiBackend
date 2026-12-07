@@ -1,65 +1,34 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from app.db.session import Base, get_db
-from app.main import app
+from app.models.user import UserRole
 
 
-@pytest.fixture
-def client():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(bind=engine)
-    testing_session = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-    def override_get_db():
-        db = testing_session()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-    try:
-        yield TestClient(app)
-    finally:
-        app.dependency_overrides.clear()
-        Base.metadata.drop_all(bind=engine)
-        engine.dispose()
-
-
-def authenticated_headers(client: TestClient) -> dict:
-    registration = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "printer-user@example.com",
-            "username": "printer_user",
-            "password": "SecurePassword123!",
-        },
-    )
-    assert registration.status_code == 201
-
-    login = client.post(
-        "/api/v1/auth/login",
-        data={"username": "printer_user", "password": "SecurePassword123!"},
-    )
-    assert login.status_code == 200
-    return {"Authorization": f"Bearer {login.json()['access_token']}"}
-
-
-def test_printer_crud(client):
+def test_printer_crud_requires_admin_for_mutations(client, create_user, auth_headers):
     assert client.get("/api/v1/printers").status_code == 401
-    headers = authenticated_headers(client)
 
+    regular_user = create_user(
+        email="printer-user@example.com",
+        username="printer_user",
+        role=UserRole.USER,
+    )
+    admin_user = create_user(
+        email="printer-admin@example.com",
+        username="printer_admin",
+        role=UserRole.ADMIN,
+    )
+    user_headers = auth_headers(regular_user.id)
+    admin_headers = auth_headers(admin_user.id)
+
+    # Regular user cannot create a printer
+    forbidden_create = client.post(
+        "/api/v1/printers",
+        headers=user_headers,
+        json={"name": "Unauthorized Printer", "model": "Prusa MK4"},
+    )
+    assert forbidden_create.status_code == 403
+
+    # Admin creates a printer
     created = client.post(
         "/api/v1/printers",
-        headers=headers,
+        headers=admin_headers,
         json={
             "name": "Prusa MK4 #1",
             "model": "Prusa MK4",
@@ -73,17 +42,30 @@ def test_printer_crud(client):
     assert printer["nozzle_diameter"] == 0.4
     assert printer["notes"] == "0.4 mm nozzle"
 
-    listed = client.get("/api/v1/printers", headers=headers)
+    # Regular user can list and view printers
+    listed = client.get("/api/v1/printers", headers=user_headers)
     assert listed.status_code == 200
     assert [entry["id"] for entry in listed.json()] == [printer_id]
 
-    retrieved = client.get(f"/api/v1/printers/{printer_id}", headers=headers)
+    retrieved = client.get(f"/api/v1/printers/{printer_id}", headers=user_headers)
     assert retrieved.status_code == 200
     assert retrieved.json()["name"] == "Prusa MK4 #1"
 
+    # Regular user cannot update or delete a printer
+    assert (
+        client.patch(
+            f"/api/v1/printers/{printer_id}",
+            headers=user_headers,
+            json={"status": "offline"},
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/api/v1/printers/{printer_id}", headers=user_headers).status_code == 403
+
+    # Admin can update and delete
     updated = client.patch(
         f"/api/v1/printers/{printer_id}",
-        headers=headers,
+        headers=admin_headers,
         json={"status": "printing", "nozzle_diameter": 0.6, "notes": None},
     )
     assert updated.status_code == 200
@@ -91,13 +73,19 @@ def test_printer_crud(client):
     assert updated.json()["nozzle_diameter"] == 0.6
     assert updated.json()["notes"] is None
 
-    deleted = client.delete(f"/api/v1/printers/{printer_id}", headers=headers)
+    deleted = client.delete(f"/api/v1/printers/{printer_id}", headers=admin_headers)
     assert deleted.status_code == 204
-    assert client.get(f"/api/v1/printers/{printer_id}", headers=headers).status_code == 404
+    assert client.get(f"/api/v1/printers/{printer_id}", headers=admin_headers).status_code == 404
 
 
-def test_printer_name_is_unique_and_patch_validates_fields(client):
-    headers = authenticated_headers(client)
+def test_printer_name_is_unique_and_patch_validates_fields(client, create_user, auth_headers):
+    admin_user = create_user(
+        email="printer-admin2@example.com",
+        username="printer_admin2",
+        role=UserRole.ADMIN,
+    )
+    headers = auth_headers(admin_user.id)
+
     first = client.post(
         "/api/v1/printers",
         headers=headers,

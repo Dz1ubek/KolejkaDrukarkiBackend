@@ -6,7 +6,6 @@ from app.schemas.auth import (
     UserRegistration,
 )
 from app.schemas.item import ItemBase, ItemCreate, ItemResponse, ItemUpdate
-from app.schemas.printer import PrinterCreate, PrinterResponse, PrinterUpdate
 from app.schemas.print_error import PrintErrorCreate, PrintErrorResponse
 from app.schemas.print_job import (
     PrintJobAdminUpdate,
@@ -15,6 +14,7 @@ from app.schemas.print_job import (
     PrintJobResponse,
     PrintPriceEstimateResponse,
 )
+from app.schemas.printer import PrinterCreate, PrinterResponse, PrinterUpdate
 from app.schemas.user import (
     Token,
     TokenPayload,

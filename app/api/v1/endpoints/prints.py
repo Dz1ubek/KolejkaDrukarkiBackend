@@ -1,7 +1,7 @@
 import os
-import shutil
 import uuid
 from typing import Optional
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -14,6 +14,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.pricing import calculate_estimated_price
@@ -96,6 +97,14 @@ def create_print_order(
                     detail=f"File exceeds maximum allowed size of {settings.MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB",
                 )
             buffer.write(chunk)
+
+    if file_size_bytes == 0:
+        if os.path.exists(destination_path):
+            os.remove(destination_path)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty",
+        )
 
     # 3. Calculate estimated price server-side
     estimated_price = calculate_estimated_price(
