@@ -97,6 +97,14 @@ def create_print_order(
                 )
             buffer.write(chunk)
 
+    if file_size_bytes == 0:
+        if os.path.exists(destination_path):
+            os.remove(destination_path)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty",
+        )
+
     # 3. Calculate estimated price server-side
     estimated_price = calculate_estimated_price(
         estimated_weight_g=estimated_weight_g,

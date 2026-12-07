@@ -224,3 +224,52 @@ def test_admin_endpoints_unauthorized_without_token(test_setup):
 
     res = client.get("/api/v1/admin/users")
     assert res.status_code == 401
+
+
+def test_inactive_user_cannot_login_or_access_endpoints(test_setup):
+    client = test_setup["client"]
+
+    # inactive_bob was seeded with is_active=False
+    login_res = client.post(
+        "/api/v1/auth/login",
+        data={"username": "inactive_bob", "password": "UserPass123!"},
+    )
+    assert login_res.status_code == 400
+    assert "Inactive" in login_res.json()["detail"]
+
+    extra_token = create_access_token(subject=test_setup["extra_id"])
+    me_res = client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {extra_token}"},
+    )
+    assert me_res.status_code == 400
+    assert "Inactive" in me_res.json()["detail"]
+
+
+def test_delete_user_cascades_print_jobs_and_files(client, create_user, auth_headers, tmp_path):
+    import io
+
+    admin = create_user("admin-del@test.com", "admin_del", role=UserRole.ADMIN)
+    customer = create_user("cust-del@test.com", "cust_del", role=UserRole.USER)
+    admin_headers = auth_headers(admin.id)
+    cust_headers = auth_headers(customer.id)
+
+    files = {"file": ("cascade.stl", io.BytesIO(b"solid cascade\nendsolid"), "application/octet-stream")}
+    data = {"title": "Cascade Part", "estimated_weight_g": "10", "estimated_time_hours": "1"}
+    job_res = client.post("/api/v1/prints", headers=cust_headers, data=data, files=files)
+    assert job_res.status_code == 201
+    job_id = job_res.json()["id"]
+
+    # Log a print error on the job too
+    err_res = client.post(
+        "/api/v1/admin/print-errors",
+        headers=admin_headers,
+        json={"job_id": job_id, "error_type": "OTHER", "description": "Test error"},
+    )
+    assert err_res.status_code == 201
+
+    # Deleting the user should cascade cleanly without IntegrityError and remove uploaded files
+    del_res = client.delete(f"/api/v1/admin/users/{customer.id}", headers=admin_headers)
+    assert del_res.status_code == 204
+    assert client.get(f"/api/v1/prints/{job_id}", headers=admin_headers).status_code == 404
+    assert list((tmp_path / "uploads").iterdir()) == []

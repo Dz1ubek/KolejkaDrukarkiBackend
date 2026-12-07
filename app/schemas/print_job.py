@@ -10,6 +10,14 @@ class PrintJobBase(BaseModel):
     material: str = Field(default="PLA", max_length=50, examples=["PLA"])
 
 
+class PrintJobUserSummary(BaseModel):
+    id: int
+    username: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class PrintJobResponse(PrintJobBase):
     id: int
     original_filename: str
@@ -22,7 +30,10 @@ class PrintJobResponse(PrintJobBase):
     status: PrintStatus
     payment_status: PaymentStatus
     stripe_session_id: Optional[str] = None
+    admin_notes: Optional[str] = None
+    printer_id: Optional[int] = None
     user_id: int
+    user: Optional[PrintJobUserSummary] = None
     created_at: datetime
     updated_at: datetime
 
@@ -34,6 +45,8 @@ class PrintJobAdminUpdate(BaseModel):
     status: Optional[PrintStatus] = None
     payment_status: Optional[PaymentStatus] = None
     notes: Optional[str] = Field(None, max_length=1000)
+    admin_notes: Optional[str] = Field(None, max_length=1000)
+    printer_id: Optional[int] = Field(None, gt=0)
 
 
 class PrintJobPaginationResponse(BaseModel):

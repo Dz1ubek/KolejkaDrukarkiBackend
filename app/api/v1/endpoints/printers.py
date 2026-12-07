@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_active_admin, get_current_user
 from app.db.session import get_db
 from app.models.printer import Printer
 from app.models.user import User
@@ -28,7 +28,7 @@ def _duplicate_name_error() -> HTTPException:
 )
 def create_printer(
     payload: PrinterCreate,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(get_current_active_admin),
     db: Session = Depends(get_db),
 ):
     printer = Printer(**payload.model_dump())
@@ -74,7 +74,7 @@ def get_printer(
 def update_printer(
     printer_id: int,
     payload: PrinterUpdate,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(get_current_active_admin),
     db: Session = Depends(get_db),
 ):
     printer = db.query(Printer).filter(Printer.id == printer_id).first()
@@ -109,7 +109,7 @@ def update_printer(
 )
 def delete_printer(
     printer_id: int,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(get_current_active_admin),
     db: Session = Depends(get_db),
 ):
     printer = db.query(Printer).filter(Printer.id == printer_id).first()

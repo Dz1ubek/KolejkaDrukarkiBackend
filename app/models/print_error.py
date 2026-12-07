@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import Enum
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, backref, mapped_column, relationship
 
 from app.db.session import Base
 
@@ -20,14 +20,14 @@ class PrintError(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     job_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("print_jobs.id"),
+        ForeignKey("print_jobs.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
     error_type: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     reported_by_user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -37,5 +37,8 @@ class PrintError(Base):
         nullable=False,
     )
 
-    job = relationship("PrintJob")
-    reported_by_user = relationship("User")
+    job = relationship("PrintJob", backref=backref("errors", cascade="all, delete-orphan"))
+    reported_by_user = relationship(
+        "User",
+        backref=backref("reported_errors", cascade="all, delete-orphan"),
+    )

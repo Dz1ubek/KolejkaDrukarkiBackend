@@ -1,10 +1,4 @@
-from fastapi.testclient import TestClient
-from app.main import app
-
-client = TestClient(app)
-
-
-def test_root():
+def test_root(client):
     response = client.get("/")
     assert response.status_code == 200
     data = response.json()
@@ -12,14 +6,14 @@ def test_root():
     assert data["docs"] == "/docs"
 
 
-def test_health_check():
+def test_health_check(client):
     response = client.get("/api/v1/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
 
 
-def test_items_require_authentication():
+def test_items_require_authentication(client):
     requests = [
         client.get("/api/v1/items"),
         client.get("/api/v1/items/1"),
