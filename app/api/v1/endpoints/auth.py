@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,6 +17,7 @@ from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import (
     ForgotPasswordRequest,
+    LoginRequest,
     PasswordResetResponse,
     ResetPasswordRequest,
     UserRegistration,
@@ -65,17 +67,13 @@ def register_user(payload: UserRegistration, db: Session = Depends(get_db)) -> U
     return user
 
 
-@router.post("/login", response_model=Token, summary="Log in and receive an access token")
-def login(
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db),
-) -> Token:
-    login_name = form_data.username.lower()
+def _authenticate_and_issue_token(identifier: str, password: str, db: Session) -> Token:
+    login_name = identifier.lower()
     user = db.query(User).filter(func.lower(User.email) == login_name).first()
     if user is None:
-        user = db.query(User).filter(User.username == form_data.username).first()
+        user = db.query(User).filter(User.username == identifier).first()
 
-    if user is None or not verify_password(form_data.password, user.hashed_password):
+    if user is None or not verify_password(password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email or password",
@@ -88,7 +86,56 @@ def login(
             detail="Inactive user account",
         )
 
-    return Token(access_token=create_access_token(subject=user.id))
+    return Token(
+        access_token=create_access_token(subject=user.id),
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post(
+    "/login",
+    response_model=Token,
+    summary="Log in (supports OAuth2 form-data or JSON)",
+)
+async def login(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Token:
+    content_type = request.headers.get("content-type", "").lower()
+    if "application/json" in content_type:
+        try:
+            raw_body = await request.json()
+            payload = LoginRequest.model_validate(raw_body)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Invalid JSON payload",
+            ) from exc
+        except ValidationError as exc:
+            raise RequestValidationError(exc.errors()) from exc
+        return _authenticate_and_issue_token(payload.identifier, payload.password, db)
+
+    form_data = await request.form()
+    username = form_data.get("username")
+    password = form_data.get("password")
+    if not isinstance(username, str) or not username or not isinstance(password, str) or not password:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Form fields 'username' and 'password' are required",
+        )
+    return _authenticate_and_issue_token(username, password, db)
+
+
+@router.post(
+    "/login/json",
+    response_model=Token,
+    summary="Log in with JSON body and receive access token + user profile",
+)
+def login_json(
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+) -> Token:
+    return _authenticate_and_issue_token(payload.identifier, payload.password, db)
 
 
 @router.post(

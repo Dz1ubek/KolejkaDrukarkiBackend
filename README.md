@@ -21,14 +21,12 @@ KolejkaDrukarkiBackend/
 │   │   └── session.py              # SQLite engine, SessionLocal, get_db, init_db, first admin seed
 │   ├── models/
 │   │   ├── __init__.py
-│   │   ├── item.py                # SQLAlchemy Item model
 │   │   ├── print_job.py            # SQLAlchemy 2.0 PrintJob model, PrintStatus, PaymentStatus
 │   │   ├── printer.py              # SQLAlchemy 2.0 Printer model
 │   │   └── user.py                 # SQLAlchemy 2.0 User model & UserRole enum
 │   ├── schemas/
 │   │   ├── __init__.py
 │   │   ├── auth.py                 # Registration schema
-│   │   ├── item.py                 # Item Pydantic schemas
 │   │   ├── print_job.py            # Print job schemas (Response, Pagination, AdminUpdate, Estimate)
 │   │   └── user.py                 # User, Token & Admin Pydantic schemas
 │   └── api/
@@ -43,7 +41,6 @@ KolejkaDrukarkiBackend/
 │               ├── admin_prints.py # Admin print queue endpoints (/api/v1/admin/prints)
 │               ├── auth.py         # Registration and login (/api/v1/auth)
 │               ├── health.py       # Health check endpoint (/api/v1/health)
-│               ├── items.py        # SQLite CRUD endpoints (/api/v1/items)
 │               ├── print_errors.py # Admin print error logging (/api/v1/admin/print-errors)
 │               ├── printers.py     # Printer inventory & admin CRUD (/api/v1/printers)
 │               ├── prints.py       # User print order & file upload endpoints (/api/v1/prints)
@@ -121,7 +118,8 @@ On application startup, the system checks whether any admin account exists in th
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/register` | Register a new user (`email`, `username`, `password`) |
-| `POST` | `/api/v1/auth/login` | Login via OAuth2 password form to receive a JWT access token |
+| `POST` | `/api/v1/auth/login` | Login via OAuth2 form-data or JSON (`username`/`email` + `password`) to receive JWT + `user` |
+| `POST` | `/api/v1/auth/login/json` | Login via JSON body (`username`/`email` + `password`) to receive JWT + `user` |
 | `POST` | `/api/v1/auth/forgot-password` | Request a password reset token (returns token in `DEBUG` mode for testing) |
 | `POST` | `/api/v1/auth/reset-password` | Reset password using a valid reset token |
 | `GET` | `/api/v1/users/me` | Retrieve profile of the currently authenticated user |
@@ -136,7 +134,7 @@ On application startup, the system checks whether any admin account exists in th
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/prints/estimate` | Calculate estimated price based on `estimated_weight_g` and `estimated_time_hours` |
-| `POST` | `/api/v1/prints` | Upload 3D file (`multipart/form-data`) + metadata & submit print order |
+| `POST` | `/api/v1/prints` | Upload 3D file (`multipart/form-data`) + metadata (`estimated_weight_g` & `estimated_time_hours` optional) |
 | `GET` | `/api/v1/prints/my` | List current user's print jobs with pagination and status filter |
 | `GET` | `/api/v1/prints/{print_id}` | Get details of a print job (owner or admin only) |
 | `GET` | `/api/v1/prints/{print_id}/file` | Download the uploaded 3D model file (owner or admin only) |
@@ -149,7 +147,7 @@ On application startup, the system checks whether any admin account exists in th
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/admin/prints/queue` | View all jobs in the queue with filters (`status`, `payment_status`, `user_id`, `search`) |
-| `PATCH` | `/api/v1/admin/prints/{print_id}` | Update status (`ready_to_print`, `printing`, `completed`), payment status, notes, or correct `final_price` |
+| `PATCH` | `/api/v1/admin/prints/{print_id}` | Update status, payment status, `printer_id`, `admin_notes`, weight/time estimates, or `final_price` |
 | `DELETE` | `/api/v1/admin/prints/{print_id}` | Delete print job from queue and remove stored file from disk |
 
 ### 3. Admin Print Failure Logging (`/api/v1/admin/print-errors`)

@@ -6,6 +6,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_active_admin
+from app.core.pricing import calculate_estimated_price
 from app.db.session import get_db
 from app.models.print_job import PaymentStatus, PrintJob, PrintStatus
 from app.models.printer import Printer
@@ -88,6 +89,21 @@ def update_print_job(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Print job not found",
+        )
+
+    estimates_changed = False
+    if payload.estimated_weight_g is not None:
+        job.estimated_weight_g = payload.estimated_weight_g
+        estimates_changed = True
+
+    if payload.estimated_time_hours is not None:
+        job.estimated_time_hours = payload.estimated_time_hours
+        estimates_changed = True
+
+    if estimates_changed:
+        job.estimated_price = calculate_estimated_price(
+            estimated_weight_g=job.estimated_weight_g,
+            estimated_time_hours=job.estimated_time_hours,
         )
 
     if payload.final_price is not None:

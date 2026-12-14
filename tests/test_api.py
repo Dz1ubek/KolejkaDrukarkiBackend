@@ -11,14 +11,3 @@ def test_health_check(client):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-
-
-def test_items_require_authentication(client):
-    requests = [
-        client.get("/api/v1/items"),
-        client.get("/api/v1/items/1"),
-        client.post("/api/v1/items", json={"title": "Unauthenticated"}),
-        client.patch("/api/v1/items/1", json={"is_completed": True}),
-        client.delete("/api/v1/items/1"),
-    ]
-    assert all(response.status_code == 401 for response in requests)

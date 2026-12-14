@@ -43,6 +43,8 @@ class PrintJobResponse(PrintJobBase):
 
 
 class PrintJobAdminUpdate(BaseModel):
+    estimated_weight_g: Optional[float] = Field(None, ge=0, description="Corrected filament weight in grams")
+    estimated_time_hours: Optional[float] = Field(None, ge=0, description="Corrected print duration in hours")
     final_price: Optional[int] = Field(None, ge=0, description="Corrected/approved price in grosze/cents")
     status: Optional[PrintStatus] = None
     payment_status: Optional[PaymentStatus] = None
