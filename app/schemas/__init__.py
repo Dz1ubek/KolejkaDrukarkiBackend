@@ -5,7 +5,6 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     UserRegistration,
 )
-from app.schemas.item import ItemBase, ItemCreate, ItemResponse, ItemUpdate
 from app.schemas.print_error import PrintErrorCreate, PrintErrorResponse
 from app.schemas.print_job import (
     PrintJobAdminUpdate,
@@ -29,10 +28,6 @@ from app.schemas.user import (
 )
 
 __all__ = [
-    "ItemBase",
-    "ItemCreate",
-    "ItemUpdate",
-    "ItemResponse",
     "PrinterCreate",
     "PrinterUpdate",
     "PrinterResponse",

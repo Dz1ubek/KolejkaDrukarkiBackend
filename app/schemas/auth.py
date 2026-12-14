@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class UserRegistration(BaseModel):
@@ -55,3 +55,21 @@ class ChangePasswordRequest(BaseModel):
 class PasswordResetResponse(BaseModel):
     message: str
     reset_token: Optional[str] = None
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: Optional[str] = Field(None, min_length=1)
+    email: Optional[EmailStr] = None
+    password: str = Field(..., min_length=1)
+
+    @model_validator(mode="after")
+    def validate_identifier(self) -> "LoginRequest":
+        if not (self.username or self.email):
+            raise ValueError("Either 'username' or 'email' must be provided")
+        return self
+
+    @property
+    def identifier(self) -> str:
+        return (self.email or self.username or "").strip()

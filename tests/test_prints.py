@@ -537,3 +537,35 @@ def test_seed_first_admin_creates_admin_on_empty_db(session_maker):
         assert db.query(User).filter(User.role == UserRole.ADMIN.value).count() == 0
         seed_first_admin(db)
         assert db.query(User).filter(User.role == UserRole.ADMIN.value).count() == 1
+
+
+def test_upload_without_weight_or_time_and_admin_updates_estimates(print_test_setup):
+    client = print_test_setup["client"]
+    user1_headers = print_test_setup["user1_headers"]
+    admin_headers = print_test_setup["admin_headers"]
+
+    # Customer uploads STL without knowing weight or print duration
+    res = client.post(
+        "/api/v1/prints",
+        headers=user1_headers,
+        data={"title": "Unknown Weight Part"},
+        files={"file": ("part.stl", io.BytesIO(b"solid\nendsolid"), "application/octet-stream")},
+    )
+    assert res.status_code == 201
+    job = res.json()
+    assert job["estimated_weight_g"] == 0.0
+    assert job["estimated_time_hours"] == 0.0
+    assert job["estimated_price"] == 500  # Base fee only
+
+    # Admin slices the model and fills in weight and time; estimated_price recalculates
+    patch_res = client.patch(
+        f"/api/v1/admin/prints/{job['id']}",
+        headers=admin_headers,
+        json={"estimated_weight_g": 40.0, "estimated_time_hours": 1.5},
+    )
+    assert patch_res.status_code == 200
+    updated = patch_res.json()
+    assert updated["estimated_weight_g"] == 40.0
+    assert updated["estimated_time_hours"] == 1.5
+    # 500 + 40*15 (600) + 1.5*300 (450) = 1550
+    assert updated["estimated_price"] == 1550
